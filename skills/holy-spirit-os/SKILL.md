@@ -36,6 +36,11 @@ read only the specific verses you need from the JSON (keys are
 `"Book Chapter:Verse"`, e.g. `"Romans 8:28"`) — for example with `grep` or
 `jq` — never load the entire file into context.
 
+Search ignores brackets, paragraph marks, case, and punctuation, so
+`--search "the LORD is my shepherd"` finds Psalms 23:1 (`The LORD [is] my
+shepherd`); add `--all-words` to match every query word in any order. Results
+are printed exactly like a reference lookup, brackets included.
+
 ### Text conventions (explain these if the user asks)
 
 - `[square brackets]` mark words the 1769 translators supplied for clarity —

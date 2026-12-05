@@ -153,6 +153,21 @@ def clean(text, raw=False):
     return text if raw else text.replace("¶ ", "").replace("¶", "").strip()
 
 
+def normalize_search(text):
+    text = text.replace("[", "").replace("]", "").replace("¶", "")
+    text = text.replace("’", "'").replace("‘", "'").casefold()
+    return " ".join("".join(" " if unicodedata.category(c).startswith("P") else c
+                            for c in text).split())
+
+
+def search_matches(term, text, all_words=False):
+    if not term:
+        return False
+    if all_words:
+        return set(term.split()).issubset(text.split())
+    return term in text
+
+
 def parse_reference(ref):
     """Return (book, chapter, verse_start, verse_end); chapter/verses may be None."""
     ref = ref.strip()
@@ -193,7 +208,7 @@ def cmd_reference(ref, raw):
         print(f"{k}  {clean(verses[k], raw)}")
 
 
-def cmd_search(term, book_filter, limit, raw):
+def cmd_search(term, book_filter, limit, raw, all_words=False):
     verses = load_verses()
     books = canonical_books(verses)
     book = None
@@ -201,12 +216,12 @@ def cmd_search(term, book_filter, limit, raw):
         book = normalize_book(book_filter, books)
         if not book:
             sys.exit(f"error: unknown book {book_filter!r}")
-    pattern = re.compile(re.escape(term), re.IGNORECASE)
+    query = normalize_search(term)
     shown = total = 0
     for key, text in verses.items():
         if book and not key.startswith(book + " "):
             continue
-        if pattern.search(text):
+        if search_matches(query, normalize_search(text), all_words):
             total += 1
             if shown < limit:
                 print(f"{key}  {clean(text, raw)}")
@@ -246,6 +261,17 @@ def cmd_self_test():
         good = got == expected
         ok = ok and good
         print(f"{ref}: {'OK' if good else 'FAIL — got ' + repr(got)}")
+    searches = {
+        "the LORD is my shepherd": "Psalms 23:1",
+        "Be still, and know that I am God": "Psalms 46:10",
+        "In the beginning was the Word": "John 1:1",
+        "I can do all things through Christ": "Philippians 4:13",
+        "Thy word is a lamp unto my feet": "Psalms 119:105",
+    }
+    for term, ref in searches.items():
+        good = search_matches(normalize_search(term), normalize_search(verses.get(ref, "")))
+        ok = ok and good
+        print(f"search {ref}: {'OK' if good else 'FAIL'}")
     n_books = len(canonical_books(verses))
     print(f"book count: {n_books} (expected 66) {'OK' if n_books == 66 else 'FAIL'}")
     ok = ok and n_books == 66
@@ -256,6 +282,7 @@ def main():
     p = argparse.ArgumentParser(description="KJV 1769 verse lookup (HolySpiritOS)")
     p.add_argument("reference", nargs="?", help='e.g. "John 3:16", "John 3:16-18", "Psalm 23"')
     p.add_argument("--search", metavar="TEXT", help="case-insensitive text search")
+    p.add_argument("--all-words", action="store_true", help="match all search words in any order")
     p.add_argument("--book", metavar="BOOK", help="restrict --search to one book")
     p.add_argument("--limit", type=int, default=20, help="max search results (default 20)")
     p.add_argument("--raw", action="store_true", help="keep ¶ paragraph markers")
@@ -268,7 +295,7 @@ def main():
     elif args.books:
         cmd_books()
     elif args.search:
-        cmd_search(args.search, args.book, args.limit, args.raw)
+        cmd_search(args.search, args.book, args.limit, args.raw, args.all_words)
     elif args.reference:
         cmd_reference(args.reference, args.raw)
     else:
